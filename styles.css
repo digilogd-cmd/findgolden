@@ -35,11 +35,18 @@
   -webkit-user-drag: none;
 }
 
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
 body {
   font-family: 'Inter', -apple-system, sans-serif;
+  background-color: #0b0f19; /* Solid fallback */
   background: var(--bg-gradient);
   color: var(--text-main);
-  min-height: 100vh;
   overflow: hidden;
   display: flex;
   justify-content: center;
@@ -55,14 +62,12 @@ h1, h2, h3, .font-jua {
    APP CONTAINER
    ========================================================================== */
 #app-container {
-  width: 95vw;
-  height: 92vh;
+  width: 95%;
+  height: 92%;
   max-width: 1200px;
   max-height: 850px;
   background: var(--glass-panel);
   border: 1px solid var(--glass-border);
-  backdrop-filter: blur(20px) saturate(120%);
-  -webkit-backdrop-filter: blur(20px) saturate(120%);
   border-radius: 28px;
   box-shadow: var(--glass-shadow);
   display: flex;
@@ -79,7 +84,9 @@ h1, h2, h3, .font-jua {
   padding: 2.2rem;
   width: 100%;
   height: 100%;
-  animation: viewFadeIn 0.5s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+  /* Disabled animation to prevent emulator GPU opacity-0 stuck bug */
+  opacity: 1 !important;
+  transform: none !important;
 }
 
 .view.active {
@@ -666,8 +673,9 @@ h1, h2, h3, .font-jua {
   position: absolute;
   top: 0; left: 0; right: 0; bottom: 0;
   background: rgba(11, 15, 25, 0.88);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  /* Disabled backdrop-filter to prevent emulator GPU white-screen bug */
+  /* backdrop-filter: blur(10px); */
+  /* -webkit-backdrop-filter: blur(10px); */
   z-index: 1000;
   justify-content: center;
   align-items: center;
@@ -760,3 +768,187 @@ h1, h2, h3, .font-jua {
   50% { transform: translateY(0) rotate(8deg); }
   75% { transform: translateY(-10px) rotate(-4deg); }
 }
+
+/* ==========================================================================
+   AD MOB SIMULATION (Phase 4)
+   ========================================================================== */
+#admob-interstitial {
+  display: none;
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: #090c15;
+  z-index: 10000;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  color: #fff;
+  padding: 2.5rem;
+  animation: viewFadeIn 0.3s ease-out forwards;
+}
+
+#admob-interstitial.active {
+  display: flex;
+}
+
+.ad-badge {
+  background: var(--primary);
+  color: #000;
+  padding: 0.3rem 0.8rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  margin-bottom: 1.5rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.ad-title {
+  font-size: 2.2rem;
+  font-family: 'Jua', sans-serif;
+  color: var(--primary-hover);
+  margin-bottom: 1rem;
+}
+
+.ad-content {
+  width: 100%;
+  max-width: 360px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-border);
+  padding: 2rem;
+  border-radius: 18px;
+  margin-bottom: 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.2rem;
+  box-shadow: var(--glass-shadow);
+}
+
+.ad-image {
+  width: 110px;
+  height: 110px;
+  object-fit: contain;
+  animation: adFloat 3s infinite ease-in-out;
+}
+
+@keyframes adFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+.ad-description {
+  font-size: 0.95rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.ad-timer {
+  font-size: 1.15rem;
+  color: var(--danger-hover);
+  font-weight: 600;
+  font-family: monospace;
+}
+
+.ad-close-btn {
+  font-family: 'Jua', sans-serif;
+  font-size: 1.3rem;
+  padding: 0.8rem 3rem;
+  background: #334155;
+  color: #64748b;
+  border: none;
+  border-radius: 50px;
+  cursor: not-allowed;
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.ad-close-btn.active {
+  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-shadow) 100%);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(245, 158, 11, 0.4);
+}
+
+.ad-close-btn.active:hover {
+  transform: translateY(-2px) scale(1.02);
+}
+
+/* Web Simulated AdMob Banner */
+.web-ad-banner {
+  width: 100%;
+  height: 48px;
+  background: #111422;
+  border-top: 1px solid var(--glass-border);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  z-index: 100;
+  font-weight: 600;
+}
+
+/* Hide HTML simulated banner inside native webview mode */
+body.webview-mode .web-ad-banner {
+  display: none;
+}
+
+/* App Container layout fixes for native WebView mode */
+body.webview-mode #app-container {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  border: none;
+  border-radius: 0;
+  padding-top: 24px; /* Safe padding for Android status bar to prevent title cutoff */
+}
+
+/* Mobile WebView Responsive Optimizations */
+body.webview-mode .view {
+  padding: 1.2rem;
+}
+
+body.webview-mode #home-view {
+  gap: 0.8rem;
+}
+
+body.webview-mode .main-title {
+  font-size: 2.6rem;
+  margin-bottom: 0.2rem;
+}
+
+body.webview-mode .sub-title {
+  font-size: 1.0rem;
+}
+
+body.webview-mode .hero-graphic {
+  width: 150px;
+  height: 150px;
+}
+
+body.webview-mode .hero-graphic img {
+  width: 95px;
+  height: 95px;
+}
+
+body.webview-mode .instruction-box {
+  padding: 0.9rem;
+  border-radius: 12px;
+}
+
+body.webview-mode .instruction-box h3 {
+  font-size: 1.0rem;
+  margin-bottom: 0.5rem;
+}
+
+body.webview-mode .instruction-box ul li {
+  font-size: 0.82rem;
+  margin-bottom: 0.4rem;
+}
+
+body.webview-mode .btn {
+  padding: 0.8rem 1.6rem;
+  font-size: 1.0rem;
+}
+

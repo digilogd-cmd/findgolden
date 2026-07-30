@@ -669,29 +669,52 @@ const GameState = {
   hintsLeft: 3,
   zoomLevel: 1.0,
   selectedPosition: null,
-  records: {}
+  records: {},
+  gamesPlayedCount: 0 // Tracks total number of games started for AdMob interstitial triggers
 };
 
 // Load saved data from localStorage
 function loadSavedProgress() {
-  const unlocked = localStorage.getItem("goldie_unlocked_stage");
-  if (unlocked) {
-    GameState.unlockedStageId = parseInt(unlocked);
-  }
-  const records = localStorage.getItem("goldie_records");
-  if (records) {
-    GameState.records = JSON.parse(records);
+  try {
+    const unlocked = localStorage.getItem("goldie_unlocked_stage");
+    if (unlocked) {
+      GameState.unlockedStageId = parseInt(unlocked);
+    }
+    const records = localStorage.getItem("goldie_records");
+    if (records) {
+      GameState.records = JSON.parse(records);
+    }
+    const played = localStorage.getItem("goldie_games_played");
+    if (played) {
+      GameState.gamesPlayedCount = parseInt(played);
+    } else {
+      GameState.gamesPlayedCount = 0;
+    }
+  } catch (e) {
+    console.warn("localStorage is not available:", e);
+    GameState.gamesPlayedCount = 0;
   }
 }
 
 // Save progress to localStorage
 function saveProgress() {
-  localStorage.setItem("goldie_unlocked_stage", GameState.unlockedStageId);
-  localStorage.setItem("goldie_records", JSON.stringify(GameState.records));
+  try {
+    localStorage.setItem("goldie_unlocked_stage", GameState.unlockedStageId);
+    localStorage.setItem("goldie_records", JSON.stringify(GameState.records));
+    localStorage.setItem("goldie_games_played", GameState.gamesPlayedCount);
+  } catch (e) {
+    console.warn("Failed to save to localStorage:", e);
+  }
 }
 
 // Initialize application on load
 window.addEventListener("DOMContentLoaded", () => {
+  // WebView Detection: Check if running inside native Android WebView app
+  const isWebView = navigator.userAgent.includes("wv") || (navigator.userAgent.includes("Android") && !navigator.userAgent.includes("Chrome"));
+  if (isWebView) {
+    document.body.classList.add("webview-mode");
+  }
+
   loadSavedProgress();
   setupUI();
   setupPanning();
@@ -784,9 +807,25 @@ function renderStageMap() {
 }
 
 // Start Stage Game Loop
+let adBypass = false;
 function startStage(stageId) {
   const stage = Stages.find(s => s.id === stageId);
   if (!stage) return;
+
+  // AdMob Interstitial: Show full screen ad every 5 games
+  if (!adBypass && GameState.gamesPlayedCount > 0 && GameState.gamesPlayedCount % 5 === 0) {
+    showAdMobInterstitial(() => {
+      adBypass = true;
+      startStage(stageId);
+      adBypass = false;
+    });
+    GameState.gamesPlayedCount++;
+    saveProgress();
+    return;
+  }
+
+  GameState.gamesPlayedCount++;
+  saveProgress();
 
   GameState.currentStageId = stageId;
   GameState.isPlaying = true;
@@ -816,8 +855,14 @@ function startStage(stageId) {
   targetOverlay.className = "target-dog-overlay";
   targetOverlay.style.top = `${GameState.selectedPosition.top}%`;
   targetOverlay.style.left = `${GameState.selectedPosition.left}%`;
-  targetOverlay.style.width = `${GameState.selectedPosition.size}px`;
-  targetOverlay.style.height = `${GameState.selectedPosition.size}px`;
+  // 모바일 환경(webview-mode 또는 화면 폭 600 이하)에서는 픽셀 크기를 축소하여 난이도 유지
+  let targetSize = GameState.selectedPosition.size;
+  if (document.body.classList.contains('webview-mode') || window.innerWidth <= 600) {
+    targetSize = Math.floor(targetSize * 0.6);
+  }
+
+  targetOverlay.style.width = `${targetSize}px`;
+  targetOverlay.style.height = `${targetSize}px`;
   targetOverlay.style.transform = `translate(-50%, -50%) rotate(${GameState.selectedPosition.rot}deg)`;
   
   // target dog image inside overlay
@@ -1134,4 +1179,40 @@ function handleFailModalAction() {
   } else {
     startStage(GameState.currentStageId); // Retry
   }
+}
+
+// AdMob Interstitial Ad Simulation
+function showAdMobInterstitial(onAdClose) {
+  SoundFX.init();
+  const adModal = document.getElementById("admob-interstitial");
+  const timerText = document.getElementById("ad-timer-text");
+  const closeBtn = document.getElementById("ad-close-btn");
+  
+  adModal.classList.add("active");
+  closeBtn.disabled = true;
+  closeBtn.classList.remove("active");
+  
+  let secondsLeft = 5;
+  timerText.textContent = `광고 종료까지 ${secondsLeft}초...`;
+  
+  const interval = setInterval(() => {
+    secondsLeft--;
+    if (secondsLeft > 0) {
+      timerText.textContent = `광고 종료까지 ${secondsLeft}초...`;
+    } else {
+      clearInterval(interval);
+      timerText.textContent = "광고를 닫을 수 있습니다.";
+      closeBtn.disabled = false;
+      closeBtn.classList.add("active");
+    }
+  }, 1000);
+  
+  // Clone close button to clear previous event listeners
+  const newCloseBtn = closeBtn.cloneNode(true);
+  closeBtn.parentNode.replaceChild(newCloseBtn, closeBtn);
+  
+  newCloseBtn.addEventListener("click", () => {
+    adModal.classList.remove("active");
+    if (onAdClose) onAdClose();
+  });
 }

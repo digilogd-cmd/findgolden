@@ -7,6 +7,9 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <script>
+    console.log("=== WEBVIEW DIAGNOSTIC: JavaScript is executing! ===");
+  </script>
 
   <div id="app-container">
 
@@ -144,8 +147,48 @@
       </div>
     </div>
 
+    <!-- Web Simulated AdMob Banner (Hidden in Android app via CSS) -->
+    <div class="web-ad-banner">
+      ⚡ Google AdMob Banner Ad Area ⚡
+    </div>
+
+    <!-- ==========================================================================
+         AD MOB INTERSTITIAL AD SIMULATION OVERLAY
+         ========================================================================== -->
+    <div id="admob-interstitial">
+      <div class="ad-badge">Sponsored</div>
+      <h2 class="ad-title">골디 프렌즈: 댕댕이 월드</h2>
+      <div class="ad-content">
+        <img src="assets/goldie_sprite.png" class="ad-image" alt="AD">
+        <p class="ad-description">전 세계 모든 강아지 친구들이 여기에! 나만의 댕댕이를 키우고 모험을 떠나는 귀여운 시뮬레이션 게임을 다운로드하세요!</p>
+        <div id="ad-timer-text" class="ad-timer">광고 종료까지 5초...</div>
+      </div>
+      <button id="ad-close-btn" class="ad-close-btn" disabled>광고 닫기 [X]</button>
+    </div>
+
   </div>
 
   <script src="game.js"></script>
+  <script>
+    console.log("=== WEBVIEW DIAGNOSTIC FOOTER ===");
+    console.log("Document readyState:", document.readyState);
+    console.log("App container element:", document.getElementById("app-container"));
+    console.log("Home view element:", document.getElementById("home-view"));
+    console.log("Home view classList:", document.getElementById("home-view").classList.toString());
+    console.log("Home view display style:", window.getComputedStyle(document.getElementById("home-view")).display);
+    console.log("Body display style:", window.getComputedStyle(document.body).display);
+    console.log("Window innerWidth/innerHeight:", window.innerWidth, "x", window.innerHeight);
+    console.log("App container rect:", JSON.stringify(document.getElementById("app-container").getBoundingClientRect()));
+    console.log("Home view rect:", JSON.stringify(document.getElementById("home-view").getBoundingClientRect()));
+    console.log("Stylesheets count:", document.styleSheets.length);
+    if (document.styleSheets.length > 0) {
+      console.log("First stylesheet href:", document.styleSheets[0].href);
+      try {
+        console.log("First stylesheet rules count:", document.styleSheets[0].cssRules.length);
+      } catch (e) {
+        console.log("First stylesheet rules error:", e.message);
+      }
+    }
+  </script>
 </body>
 </html>
