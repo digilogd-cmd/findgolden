@@ -1,6 +1,6 @@
-package com.example.findinggoldie.ui.main
+package com.findinggoldie.ui.main
 
-import com.example.findinggoldie.data.DataRepository
+import com.findinggoldie.data.DataRepository
 import junit.framework.TestCase.assertEquals
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first

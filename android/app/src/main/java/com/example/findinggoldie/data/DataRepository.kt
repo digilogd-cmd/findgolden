@@ -1,4 +1,4 @@
-package com.example.findinggoldie.data
+package com.findinggoldie.data
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow

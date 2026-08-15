@@ -5,14 +5,20 @@
 // Sound Synthesis Module (Web Audio API)
 const SoundFX = {
   ctx: null,
+  musicTimer: null,
+  musicStep: 0,
+  musicStarted: false,
+  musicEnabled: true,
+  musicStartPending: false,
 
   init() {
     if (!this.ctx) {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     }
     if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      return this.ctx.resume();
     }
+    return Promise.resolve();
   },
 
   playBark() {
@@ -20,24 +26,121 @@ const SoundFX = {
     const playSingleBark = (delay, frequency, duration) => {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-      osc.type = 'triangle';
+      const filter = this.ctx.createBiquadFilter();
+      const noise = this.ctx.createBufferSource();
+      const noiseGain = this.ctx.createGain();
+      const noiseBuffer = this.ctx.createBuffer(1, Math.ceil(this.ctx.sampleRate * duration), this.ctx.sampleRate);
+      const noiseData = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < noiseData.length; i++) noiseData[i] = Math.random() * 2 - 1;
+      noise.buffer = noiseBuffer;
+      osc.type = 'sawtooth';
       
       osc.frequency.setValueAtTime(frequency, this.ctx.currentTime + delay);
-      osc.frequency.exponentialRampToValueAtTime(frequency * 2.2, this.ctx.currentTime + delay + 0.04);
-      osc.frequency.exponentialRampToValueAtTime(frequency * 0.7, this.ctx.currentTime + delay + duration);
+      osc.frequency.exponentialRampToValueAtTime(frequency * 1.45, this.ctx.currentTime + delay + 0.035);
+      osc.frequency.exponentialRampToValueAtTime(frequency * 0.62, this.ctx.currentTime + delay + duration);
       
-      gain.gain.setValueAtTime(0.25, this.ctx.currentTime + delay);
+      gain.gain.setValueAtTime(0.32, this.ctx.currentTime + delay);
       gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + delay + duration);
-      
-      osc.connect(gain);
+
+      filter.type = "lowpass";
+      filter.frequency.value = 720;
+      noiseGain.gain.setValueAtTime(0.055, this.ctx.currentTime + delay);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + duration * 0.7);
+      osc.connect(filter);
+      filter.connect(gain);
       gain.connect(this.ctx.destination);
+      noise.connect(noiseGain);
+      noiseGain.connect(this.ctx.destination);
       
       osc.start(this.ctx.currentTime + delay);
       osc.stop(this.ctx.currentTime + delay + duration + 0.02);
+      noise.start(this.ctx.currentTime + delay);
+      noise.stop(this.ctx.currentTime + delay + duration);
     };
 
-    playSingleBark(0, 160, 0.16);
-    playSingleBark(0.18, 170, 0.14);
+    playSingleBark(0, 185, 0.18);
+    playSingleBark(0.23, 205, 0.15);
+  },
+
+  startMusic() {
+    const audioReady = this.init();
+    this.musicStarted = true;
+    if (!this.musicEnabled || this.musicTimer || document.hidden) return;
+    if (this.ctx.state !== 'running') {
+      if (this.musicStartPending) return;
+      this.musicStartPending = true;
+      Promise.resolve(audioReady)
+        .then(() => {
+          this.musicStartPending = false;
+          this.startMusic();
+        })
+        .catch((error) => {
+          this.musicStartPending = false;
+          console.warn("Audio could not start:", error);
+        });
+      return;
+    }
+    this.musicStartPending = false;
+    const melody = [261.63, 329.63, 392.00, 329.63, 293.66, 349.23, 440.00, 349.23,
+      246.94, 293.66, 369.99, 293.66, 220.00, 277.18, 329.63, null];
+    const playStep = () => {
+      if (!this.musicEnabled || document.hidden) return this.stopMusic();
+      const frequency = melody[this.musicStep % melody.length];
+      this.musicStep++;
+      if (frequency) {
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const filter = this.ctx.createBiquadFilter();
+        osc.type = "square";
+        osc.frequency.value = frequency;
+        filter.type = "lowpass";
+        filter.frequency.value = 1100;
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.045, now + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      }
+      this.musicTimer = setTimeout(playStep, 340);
+    };
+    playStep();
+    document.body.dataset.musicState = "playing";
+    this.updateMusicButton();
+  },
+
+  startMusicFromGesture() {
+    this.musicStarted = true;
+    try {
+      Promise.resolve(this.init())
+        .then(() => this.startMusic())
+        .catch((error) => console.warn("Audio gesture unlock failed:", error));
+    } catch (error) {
+      console.warn("Audio gesture unlock failed:", error);
+    }
+  },
+
+  stopMusic() {
+    clearTimeout(this.musicTimer);
+    this.musicTimer = null;
+    if (document.body) document.body.dataset.musicState = "stopped";
+  },
+
+  toggleMusic() {
+    this.musicEnabled = !this.musicEnabled;
+    if (this.musicEnabled) this.startMusic(); else this.stopMusic();
+    this.updateMusicButton();
+  },
+
+  updateMusicButton() {
+    const button = document.getElementById("music-toggle");
+    if (!button) return;
+    button.textContent = this.musicEnabled ? "♫" : "🔇";
+    button.setAttribute("aria-label", this.musicEnabled ? "배경음악 끄기" : "배경음악 켜기");
+    button.title = this.musicEnabled ? "배경음악 끄기" : "배경음악 켜기";
   },
 
   playSuccess() {
@@ -650,6 +753,14 @@ const Stages = [
 
 // Dynamic Map Nodes for 40 stages
 const TOTAL_STAGES = 40;
+const GOLDIE_POSES = [
+  "assets/goldie_sprite.png",
+  "assets/goldie_pose_sitting.png",
+  "assets/goldie_pose_lying.png",
+  "assets/goldie_pose_looking_back.png",
+  "assets/goldie_pose_running.png",
+  "assets/goldie_pose_head_tilt.png"
+];
 const MapNodePositions = Array.from({ length: TOTAL_STAGES }, (_, i) => {
   const xPattern = [50, 25, 45, 75];
   const left = xPattern[i % 4];
@@ -669,13 +780,87 @@ const GameState = {
   hintsLeft: 3,
   zoomLevel: 1.0,
   selectedPosition: null,
+  selectedPoseIndex: -1,
+  ignoreBoardClickUntil: 0,
   records: {},
   gamesPlayedCount: 0 // Tracks total number of games started for AdMob interstitial triggers
+};
+
+// Platform adapter shared by the browser, Android WebView and Apps-in-Toss.
+// Native containers may expose only the methods they support; the web build
+// keeps working with localStorage and the existing simulated ad fallback.
+const Platform = {
+  android: window.GoldieAndroid || null,
+  toss: window.GoldieToss || null,
+
+  loadProgress() {
+    try {
+      const raw = this.android?.loadProgress?.();
+      return raw ? JSON.parse(raw) : null;
+    } catch (error) {
+      console.warn("Native progress could not be loaded:", error);
+      return null;
+    }
+  },
+
+  saveProgress(progress) {
+    try {
+      this.android?.saveProgress?.(JSON.stringify(progress));
+    } catch (error) {
+      console.warn("Native progress could not be saved:", error);
+    }
+  },
+
+  showInterstitial(onClosed) {
+    if (this.android?.showInterstitial) {
+      window.__goldieInterstitialClosed = onClosed;
+      this.android.showInterstitial();
+      return true;
+    }
+    return false;
+  },
+
+  notifyInterstitialClosed() {
+    const callback = window.__goldieInterstitialClosed;
+    window.__goldieInterstitialClosed = null;
+    if (typeof callback === "function") callback();
+  }
+};
+
+window.GoldiePlatform = Platform;
+
+window.GoldiePlatformBack = function () {
+  const openModal = document.querySelector(".modal-overlay.active");
+  if (openModal) {
+    openModal.classList.remove("active");
+    return true;
+  }
+  if (document.getElementById("admob-interstitial")?.classList.contains("active")) {
+    return true;
+  }
+  if (document.getElementById("game-view")?.classList.contains("active")) {
+    exitGame();
+    showView("map-view");
+    renderStageMap();
+    return true;
+  }
+  if (document.getElementById("map-view")?.classList.contains("active")) {
+    showView("home-view");
+    return true;
+  }
+  return false;
 };
 
 // Load saved data from localStorage
 function loadSavedProgress() {
   try {
+    const nativeProgress = Platform.loadProgress();
+    if (nativeProgress) {
+      GameState.unlockedStageId = Number(nativeProgress.unlockedStageId) || 1;
+      GameState.records = nativeProgress.records || {};
+      GameState.gamesPlayedCount = Number(nativeProgress.gamesPlayedCount) || 0;
+      return;
+    }
     const unlocked = localStorage.getItem("goldie_unlocked_stage");
     if (unlocked) {
       GameState.unlockedStageId = parseInt(unlocked);
@@ -698,6 +883,13 @@ function loadSavedProgress() {
 
 // Save progress to localStorage
 function saveProgress() {
+  const progress = {
+    version: 1,
+    unlockedStageId: GameState.unlockedStageId,
+    records: GameState.records,
+    gamesPlayedCount: GameState.gamesPlayedCount
+  };
+  Platform.saveProgress(progress);
   try {
     localStorage.setItem("goldie_unlocked_stage", GameState.unlockedStageId);
     localStorage.setItem("goldie_records", JSON.stringify(GameState.records));
@@ -709,22 +901,41 @@ function saveProgress() {
 
 // Initialize application on load
 window.addEventListener("DOMContentLoaded", () => {
-  // WebView Detection: Check if running inside native Android WebView app
-  const isWebView = navigator.userAgent.includes("wv") || (navigator.userAgent.includes("Android") && !navigator.userAgent.includes("Chrome"));
+  // Prefer an explicit bridge. User-agent-only detection is unreliable in
+  // modern Android WebView and in mini-app containers.
+  const isWebView = Boolean(window.GoldieAndroid) || navigator.userAgent.includes("wv");
   if (isWebView) {
     document.body.classList.add("webview-mode");
   }
 
   loadSavedProgress();
+
+  // Android WebView is configured to allow autoplay, so try immediately.
+  // If the device still suspends Web Audio, the first physical gesture retries
+  // the resume and starts the melody in the same user interaction.
+  if (isWebView) {
+    setTimeout(() => SoundFX.startMusic(), 0);
+  }
+  const unlockAudio = () => {
+    if (SoundFX.musicEnabled && !SoundFX.musicTimer) {
+      SoundFX.startMusicFromGesture();
+    }
+  };
+  window.addEventListener("pointerdown", unlockAudio, { once: true, capture: true });
+  window.addEventListener("touchstart", unlockAudio, { once: true, capture: true, passive: true });
+  window.addEventListener("click", unlockAudio, { once: true, capture: true });
+
   setupUI();
   setupPanning();
+  SoundFX.updateMusicButton();
+  syncGameMusicButton();
 });
 
 // Setup UI event handlers
 function setupUI() {
   // Navigation
   document.getElementById("btn-start-game").addEventListener("click", () => {
-    SoundFX.init();
+    SoundFX.startMusicFromGesture();
     GameState.lives = 3;
     GameState.hintsLeft = 3;
     showView("map-view");
@@ -753,10 +964,25 @@ function setupUI() {
 
   // Hint button
   document.getElementById("hint-btn").addEventListener("click", triggerHint);
+  const toggleMusic = () => {
+    SoundFX.toggleMusic();
+    syncGameMusicButton();
+  };
+  document.getElementById("music-toggle").addEventListener("click", toggleMusic);
+  document.getElementById("game-music-toggle").addEventListener("click", toggleMusic);
 
   // Modals
   document.getElementById("btn-success-action").addEventListener("click", handleSuccessModalAction);
   document.getElementById("btn-fail-action").addEventListener("click", handleFailModalAction);
+}
+
+function syncGameMusicButton() {
+  const button = document.getElementById("game-music-toggle");
+  if (!button) return;
+  button.textContent = SoundFX.musicEnabled ? "♫" : "🔇";
+  const label = SoundFX.musicEnabled ? "배경음악 끄기" : "배경음악 켜기";
+  button.setAttribute("aria-label", label);
+  button.title = label;
 }
 
 // View switcher
@@ -812,21 +1038,6 @@ function startStage(stageId) {
   const stage = Stages.find(s => s.id === stageId);
   if (!stage) return;
 
-  // AdMob Interstitial: Show full screen ad every 5 games
-  if (!adBypass && GameState.gamesPlayedCount > 0 && GameState.gamesPlayedCount % 5 === 0) {
-    showAdMobInterstitial(() => {
-      adBypass = true;
-      startStage(stageId);
-      adBypass = false;
-    });
-    GameState.gamesPlayedCount++;
-    saveProgress();
-    return;
-  }
-
-  GameState.gamesPlayedCount++;
-  saveProgress();
-
   GameState.currentStageId = stageId;
   GameState.isPlaying = true;
   GameState.timer = stage.timeLimit;
@@ -842,7 +1053,9 @@ function startStage(stageId) {
   // Render Board
   const canvasContainer = document.getElementById("canvas-container");
   canvasContainer.innerHTML = "";
-  canvasContainer.style.transform = `scale(1.0)`;
+  canvasContainer.style.transform = "none";
+  canvasContainer.style.width = "100%";
+  canvasContainer.dataset.zoom = "1";
 
   // Add Background Image
   const bgImg = document.createElement("img");
@@ -855,19 +1068,29 @@ function startStage(stageId) {
   targetOverlay.className = "target-dog-overlay";
   targetOverlay.style.top = `${GameState.selectedPosition.top}%`;
   targetOverlay.style.left = `${GameState.selectedPosition.left}%`;
-  // 모바일 환경(webview-mode 또는 화면 폭 600 이하)에서는 픽셀 크기를 축소하여 난이도 유지
-  let targetSize = GameState.selectedPosition.size;
-  if (document.body.classList.contains('webview-mode') || window.innerWidth <= 600) {
-    targetSize = Math.floor(targetSize * 0.6);
-  }
-
-  targetOverlay.style.width = `${targetSize}px`;
-  targetOverlay.style.height = `${targetSize}px`;
+  // Stage data was authored against a 1024px-wide canvas. Expressing the
+  // target in canvas-relative units keeps the visual difficulty identical
+  // when the background is resized on phones, tablets and desktop browsers.
+  const DESIGN_CANVAS_WIDTH = 1024;
+  // Late-game difficulty should come from denser scenes, shorter timers and
+  // varied poses—not from shrinking Goldie into an unrecognizable pixel.
+  const minimumTargetSize = stage.id <= 10 ? 0 : stage.id <= 30 ? 28 : stage.id <= 35 ? 26 : 24;
+  const effectiveTargetSize = Math.max(GameState.selectedPosition.size, minimumTargetSize);
+  const targetWidthPercent = (effectiveTargetSize / DESIGN_CANVAS_WIDTH) * 100;
+  targetOverlay.style.width = `${targetWidthPercent}%`;
+  targetOverlay.dataset.designSize = String(effectiveTargetSize);
+  targetOverlay.style.aspectRatio = "1 / 1";
   targetOverlay.style.transform = `translate(-50%, -50%) rotate(${GameState.selectedPosition.rot}deg)`;
   
   // target dog image inside overlay
   const goldieImg = document.createElement("img");
-  goldieImg.src = "assets/goldie_sprite.png";
+  let poseIndex;
+  do {
+    poseIndex = Math.floor(Math.random() * GOLDIE_POSES.length);
+  } while (GOLDIE_POSES.length > 1 && poseIndex === GameState.selectedPoseIndex);
+  GameState.selectedPoseIndex = poseIndex;
+  goldieImg.src = GOLDIE_POSES[poseIndex];
+  goldieImg.alt = `Goldie pose ${poseIndex + 1}`;
   goldieImg.className = "target-dog-image";
   targetOverlay.appendChild(goldieImg);
 
@@ -944,13 +1167,13 @@ function updateHUD() {
 
 // Handle Click on Wrong Location
 function handleBackgroundClick(e) {
-  if (!GameState.isPlaying) return;
+  if (!GameState.isPlaying || Date.now() < GameState.ignoreBoardClickUntil) return;
 
   const container = document.getElementById("canvas-container");
   const rect = container.getBoundingClientRect();
   
-  const clickX = (e.clientX - rect.left) / GameState.zoomLevel;
-  const clickY = (e.clientY - rect.top) / GameState.zoomLevel;
+  const clickX = e.clientX - rect.left;
+  const clickY = e.clientY - rect.top;
 
   const ripple = document.createElement("div");
   ripple.className = "wrong-click-indicator";
@@ -980,8 +1203,9 @@ function handleTargetFound() {
   GameState.isPlaying = false;
   clearInterval(GameState.timerInterval);
 
+  SoundFX.stopMusic();
   SoundFX.playBark();
-  SoundFX.playSuccess();
+  setTimeout(() => SoundFX.playSuccess(), 450);
 
   const target = document.querySelector(".target-dog-overlay");
   target.style.transform = `translate(-50%, -50%) scale(1.8)`;
@@ -1003,8 +1227,25 @@ function handleTargetFound() {
   saveProgress();
 
   setTimeout(() => {
+    resetGameViewport();
+    SoundFX.startMusic();
     showSuccessModal(timeSpent, newRecord);
   }, 1200);
+}
+
+function resetGameViewport() {
+  GameState.zoomLevel = 1.0;
+  const canvas = document.getElementById("canvas-container");
+  const viewport = document.getElementById("game-viewport");
+  if (canvas) {
+    canvas.style.transform = "none";
+    canvas.style.width = "100%";
+    canvas.dataset.zoom = "1";
+  }
+  if (viewport) {
+    viewport.scrollLeft = 0;
+    viewport.scrollTop = 0;
+  }
 }
 
 // Trigger Hint Button
@@ -1045,20 +1286,40 @@ function triggerHint() {
 
 // Adjust Canvas Zoom
 function adjustZoom(amount) {
-  let newZoom = GameState.zoomLevel + amount;
-  if (newZoom < 0.5) newZoom = 0.5;
-  if (newZoom > 2.5) newZoom = 2.5;
+  setGameZoom(GameState.zoomLevel + amount);
+}
+
+function setGameZoom(requestedZoom, focusClientX, focusClientY) {
+  const viewport = document.getElementById("game-viewport");
+  const canvasContainer = document.getElementById("canvas-container");
+  const newZoom = Math.min(3, Math.max(1, requestedZoom));
+  const oldZoom = parseFloat(canvasContainer.dataset.zoom || "1");
+  const viewportRect = viewport.getBoundingClientRect();
+  const focusX = Number.isFinite(focusClientX) ? focusClientX - viewportRect.left : viewport.clientWidth / 2;
+  const focusY = Number.isFinite(focusClientY) ? focusClientY - viewportRect.top : viewport.clientHeight / 2;
 
   GameState.zoomLevel = newZoom;
-  const canvasContainer = document.getElementById("canvas-container");
-  canvasContainer.style.transform = `scale(${GameState.zoomLevel})`;
+  canvasContainer.dataset.zoom = String(newZoom);
+  canvasContainer.style.transform = "none";
+  canvasContainer.style.width = `${newZoom * 100}%`;
+  const zoomRatio = newZoom / oldZoom;
+  viewport.scrollLeft = (viewport.scrollLeft + focusX) * zoomRatio - focusX;
+  viewport.scrollTop = (viewport.scrollTop + focusY) * zoomRatio - focusY;
 }
 
 // Panning Mechanics for Game Board
 function setupPanning() {
   const viewport = document.getElementById("game-viewport");
   let isDown = false;
+  let isPinching = false;
+  let pinchStartDistance = 0;
+  let pinchStartZoom = 1;
   let startX, startY, scrollLeft, scrollTop;
+
+  const touchDistance = (touches) => Math.hypot(
+    touches[0].clientX - touches[1].clientX,
+    touches[0].clientY - touches[1].clientY
+  );
 
   viewport.addEventListener('mousedown', (e) => {
     if (e.target.className !== "game-bg-image" && e.target.id !== "game-viewport") return;
@@ -1086,25 +1347,50 @@ function setupPanning() {
 
   // Mobile Touch Support
   viewport.addEventListener('touchstart', (e) => {
+    if (e.touches.length >= 2) {
+      e.preventDefault();
+      isPinching = true;
+      isDown = false;
+      pinchStartDistance = touchDistance(e.touches);
+      pinchStartZoom = GameState.zoomLevel;
+      GameState.ignoreBoardClickUntil = Date.now() + 400;
+      return;
+    }
     if (e.target.className !== "game-bg-image" && e.target.id !== "game-viewport") return;
     isDown = true;
     startX = e.touches[0].pageX - viewport.offsetLeft;
     startY = e.touches[0].pageY - viewport.offsetTop;
     scrollLeft = viewport.scrollLeft;
     scrollTop = viewport.scrollTop;
+  }, { passive: false });
+
+  viewport.addEventListener('touchend', (e) => {
+    if (isPinching) {
+      isPinching = e.touches.length >= 2;
+      GameState.ignoreBoardClickUntil = Date.now() + 400;
+    }
+    isDown = false;
   });
 
-  viewport.addEventListener('touchend', () => { isDown = false; });
-
   viewport.addEventListener('touchmove', (e) => {
+    if (e.touches.length >= 2 && isPinching) {
+      e.preventDefault();
+      const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+      const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      const scale = touchDistance(e.touches) / pinchStartDistance;
+      setGameZoom(pinchStartZoom * scale, centerX, centerY);
+      GameState.ignoreBoardClickUntil = Date.now() + 400;
+      return;
+    }
     if (!isDown) return;
+    e.preventDefault();
     const x = e.touches[0].pageX - viewport.offsetLeft;
     const y = e.touches[0].pageY - viewport.offsetTop;
     const walkX = (x - startX) * 1.5;
     const walkY = (y - startY) * 1.5;
     viewport.scrollLeft = scrollLeft - walkX;
     viewport.scrollTop = scrollTop - walkY;
-  });
+  }, { passive: false });
 }
 
 // Exit and Clean Game Loop
@@ -1157,17 +1443,24 @@ function showSuccessModal(timeSpent, isNewRecord) {
 // Success Modal Action
 function handleSuccessModalAction() {
   document.getElementById("success-modal").classList.remove("active");
-  if (GameState.currentStageId < Stages.length) {
-    startStage(GameState.currentStageId + 1);
+  const continueAfterBridge = () => {
+    if (GameState.currentStageId < Stages.length) {
+      startStage(GameState.currentStageId + 1);
+    } else {
+      showView("map-view");
+      renderStageMap();
+      setTimeout(() => {
+        const wrapper = document.querySelector(".map-viewport-wrapper");
+        wrapper.scrollTop = wrapper.scrollHeight;
+      }, 50);
+    }
+  };
+
+  // Full-screen ads appear only after stages 5, 10, 15 ... are completed.
+  if (GameState.currentStageId % 5 === 0) {
+    showAdMobInterstitial(continueAfterBridge);
   } else {
-    showView("map-view");
-    renderStageMap();
-    
-    // Auto scroll map to bottom on return to map
-    setTimeout(() => {
-      const wrapper = document.querySelector(".map-viewport-wrapper");
-      wrapper.scrollTop = wrapper.scrollHeight;
-    }, 50);
+    continueAfterBridge();
   }
 }
 
@@ -1183,6 +1476,12 @@ function handleFailModalAction() {
 
 // AdMob Interstitial Ad Simulation
 function showAdMobInterstitial(onAdClose) {
+  SoundFX.stopMusic();
+  const resumeAfterAd = () => {
+    SoundFX.startMusic();
+    if (onAdClose) onAdClose();
+  };
+  if (Platform.showInterstitial(resumeAfterAd)) return;
   SoundFX.init();
   const adModal = document.getElementById("admob-interstitial");
   const timerText = document.getElementById("ad-timer-text");
@@ -1213,6 +1512,11 @@ function showAdMobInterstitial(onAdClose) {
   
   newCloseBtn.addEventListener("click", () => {
     adModal.classList.remove("active");
-    if (onAdClose) onAdClose();
+    resumeAfterAd();
   });
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) SoundFX.stopMusic();
+  else if (SoundFX.musicEnabled && SoundFX.musicStarted) SoundFX.startMusic();
+});

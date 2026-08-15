@@ -1,4 +1,4 @@
-package com.example.findinggoldie.theme
+package com.findinggoldie.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme

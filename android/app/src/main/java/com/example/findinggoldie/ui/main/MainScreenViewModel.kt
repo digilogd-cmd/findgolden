@@ -1,9 +1,9 @@
-package com.example.findinggoldie.ui.main
+package com.findinggoldie.ui.main
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.findinggoldie.data.DataRepository
-import com.example.findinggoldie.ui.main.MainScreenUiState.Success
+import com.findinggoldie.data.DataRepository
+import com.findinggoldie.ui.main.MainScreenUiState.Success
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
