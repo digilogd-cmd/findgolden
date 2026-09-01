@@ -8,10 +8,16 @@ const output = resolve(root, 'dist-ios');
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 
-for (const file of ['index.html', 'styles.css', 'game.js']) {
+for (const file of ['index.html', 'styles.css', 'i18n.js', 'game.js']) {
   await cp(resolve(root, file), resolve(output, file));
 }
 await cp(resolve(root, 'assets'), resolve(output, 'assets'), { recursive: true });
+
+// The Apps-in-Toss bridge is bundled only for the Toss build. Keeping its bare
+// module import in a Capacitor bundle would produce a harmless but noisy 404.
+let iosHtml = await readFile(resolve(output, 'index.html'), 'utf8');
+iosHtml = iosHtml.replace(/^\s*<script type="module" src="toss-platform\.js[^\n]*\n/m, '');
+await writeFile(resolve(output, 'index.html'), iosHtml, 'utf8');
 
 const productionAds = Boolean(process.env.IOS_ADMOB_BANNER_ID && process.env.IOS_ADMOB_INTERSTITIAL_ID);
 const adValues = productionAds

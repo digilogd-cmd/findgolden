@@ -959,6 +959,20 @@ body.native-banner-active {
   transform: scale(0.94);
 }
 
+.language-select {
+  position: absolute;
+  top: 0.8rem;
+  left: 0.8rem;
+  z-index: 120;
+  min-height: 42px;
+  padding: 0 0.65rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  color: var(--text-light);
+  font: inherit;
+}
+
 /* App Container layout fixes for native WebView mode */
 body.webview-mode #app-container {
   width: 100%;
@@ -1094,6 +1108,14 @@ body.webview-mode .btn {
     width: 36px;
     height: 36px;
     font-size: 1rem;
+  }
+
+  .language-select {
+    top: 0.55rem;
+    left: 0.55rem;
+    min-height: 36px;
+    max-width: 108px;
+    font-size: 0.75rem;
   }
 
   #map-view {

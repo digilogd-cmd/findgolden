@@ -3,6 +3,9 @@
 // ==========================================================================
 
 // Sound Synthesis Module (Web Audio API)
+const tr = (key, params) => window.GoldieI18n?.t(key, params) ?? key;
+const localizedStageName = (stage) => window.GoldieI18n?.stageName(stage.id, stage.name) ?? stage.name;
+
 const SoundFX = {
   ctx: null,
   musicTimer: null,
@@ -139,8 +142,8 @@ const SoundFX = {
     const button = document.getElementById("music-toggle");
     if (!button) return;
     button.textContent = this.musicEnabled ? "♫" : "🔇";
-    button.setAttribute("aria-label", this.musicEnabled ? "배경음악 끄기" : "배경음악 켜기");
-    button.title = this.musicEnabled ? "배경음악 끄기" : "배경음악 켜기";
+    button.setAttribute("aria-label", this.musicEnabled ? tr("musicOff") : tr("musicOn"));
+    button.title = this.musicEnabled ? tr("musicOff") : tr("musicOn");
   },
 
   playSuccess() {
@@ -824,6 +827,11 @@ const Platform = {
       this.ios.showInterstitial();
       return true;
     }
+    const toss = window.GoldieToss || this.toss;
+    if (toss?.showInterstitial) {
+      toss.showInterstitial(onClosed);
+      return true;
+    }
     return false;
   },
 
@@ -936,6 +944,14 @@ window.addEventListener("DOMContentLoaded", () => {
   setupPanning();
   SoundFX.updateMusicButton();
   syncGameMusicButton();
+  const languageSelect = document.getElementById("language-select");
+  languageSelect?.addEventListener("change", (event) => window.GoldieI18n.setLanguage(event.target.value));
+  window.addEventListener("goldie-language-changed", () => {
+    SoundFX.updateMusicButton();
+    syncGameMusicButton();
+    renderStageMap();
+    if (GameState.isPlaying) updateHUD();
+  });
 });
 
 // Setup UI event handlers
@@ -987,7 +1003,7 @@ function syncGameMusicButton() {
   const button = document.getElementById("game-music-toggle");
   if (!button) return;
   button.textContent = SoundFX.musicEnabled ? "♫" : "🔇";
-  const label = SoundFX.musicEnabled ? "배경음악 끄기" : "배경음악 켜기";
+  const label = SoundFX.musicEnabled ? tr("musicOff") : tr("musicOn");
   button.setAttribute("aria-label", label);
   button.title = label;
 }
@@ -1019,13 +1035,13 @@ function renderStageMap() {
     node.style.left = `${pos.left}%`;
     node.style.top = `${pos.top}%`;
     
-    const recordText = isCompleted ? `⏱️ 최고: ${GameState.records[stage.id]}초` : "";
+    const recordText = isCompleted ? `⏱️ ${tr("best")}: ${GameState.records[stage.id]}${tr("seconds")}` : "";
     
     node.innerHTML = `
       <div class="stage-circle">${stage.id}</div>
       <div class="stage-info">
         <div class="stage-number">Stage ${stage.id}</div>
-        <div class="stage-name">${stage.name}</div>
+        <div class="stage-name">${localizedStageName(stage)}</div>
         <div class="stage-record">${recordText}</div>
       </div>
     `;
@@ -1068,7 +1084,7 @@ function startStage(stageId) {
   const bgImg = document.createElement("img");
   bgImg.src = stage.bg;
   bgImg.className = "game-bg-image";
-  bgImg.alt = stage.name;
+  bgImg.alt = localizedStageName(stage);
   
   // Create Target overlay container
   const targetOverlay = document.createElement("div");
@@ -1130,9 +1146,9 @@ function startStage(stageId) {
       GameState.lives--;
       updateHUD();
       if (GameState.lives <= 0) {
-        handleGameOver("시간 초과! 하트를 모두 소진했습니다! 💔");
+        handleGameOver(tr("timeoutAll"));
       } else {
-        handleGameOver("시간 초과! ⏱️ (하트 1개 감소)");
+        handleGameOver(tr("timeoutOne"));
       }
     }
   }, 1000);
@@ -1141,10 +1157,10 @@ function startStage(stageId) {
 // Update HUD elements
 function updateHUD() {
   const stage = Stages.find(s => s.id === GameState.currentStageId);
-  document.getElementById("hud-stage-name").textContent = stage.name;
+  document.getElementById("hud-stage-name").textContent = localizedStageName(stage);
   
   const timerVal = document.getElementById("timer-val");
-  timerVal.textContent = `${GameState.timer}초`;
+  timerVal.textContent = `${GameState.timer}${tr("seconds")}`;
   if (GameState.timer <= 10) {
     timerVal.classList.add("warning");
   } else {
@@ -1165,10 +1181,10 @@ function updateHUD() {
   const hintBtn = document.getElementById("hint-btn");
   if (GameState.hintsLeft > 0) {
     hintBtn.classList.remove("disabled");
-    hintBtn.innerHTML = `🔍 힌트 (${GameState.hintsLeft})`;
+    hintBtn.innerHTML = `🔍 ${tr("hint")} (${GameState.hintsLeft})`;
   } else {
     hintBtn.classList.add("disabled");
-    hintBtn.innerHTML = `🔍 힌트 없음`;
+    hintBtn.innerHTML = `🔍 ${tr("noHint")}`;
   }
 }
 
@@ -1200,7 +1216,7 @@ function handleBackgroundClick(e) {
   updateHUD();
 
   if (GameState.lives <= 0) {
-    handleGameOver("하트를 모두 소진했습니다! 💔");
+    handleGameOver(tr("heartsGone"));
   }
 }
 
@@ -1417,9 +1433,9 @@ function handleGameOver(reason) {
   
   const failBtn = document.getElementById("btn-fail-action");
   if (GameState.lives <= 0) {
-    failBtn.innerHTML = "메인 메뉴로 돌아가기 🏠";
+    failBtn.innerHTML = tr("home");
   } else {
-    failBtn.innerHTML = "다시 도전하기 🔄 (남은 하트: " + GameState.lives + ")";
+    failBtn.innerHTML = `${tr("retry")} (${tr("heartsLeft")}: ${GameState.lives})`;
   }
   
   modal.classList.add("active");
@@ -1428,7 +1444,7 @@ function handleGameOver(reason) {
 // Show Success Modal
 function showSuccessModal(timeSpent, isNewRecord) {
   const modal = document.getElementById("success-modal");
-  document.getElementById("success-time").textContent = `${timeSpent}초`;
+  document.getElementById("success-time").textContent = `${timeSpent}${tr("seconds")}`;
   
   const recordNotice = document.getElementById("new-record-notice");
   if (isNewRecord) {
@@ -1439,9 +1455,9 @@ function showSuccessModal(timeSpent, isNewRecord) {
 
   const nextBtn = document.getElementById("btn-success-action");
   if (GameState.currentStageId < Stages.length) {
-    nextBtn.textContent = "다음 스테이지 도전! ➡️";
+    nextBtn.textContent = tr("next");
   } else {
-    nextBtn.textContent = "메인 맵으로 가기 🗺️";
+    nextBtn.textContent = tr("mapGo");
   }
 
   modal.classList.add("active");
@@ -1499,15 +1515,15 @@ function showAdMobInterstitial(onAdClose) {
   closeBtn.classList.remove("active");
   
   let secondsLeft = 5;
-  timerText.textContent = `광고 종료까지 ${secondsLeft}초...`;
+  timerText.textContent = tr("adWait", { n: secondsLeft });
   
   const interval = setInterval(() => {
     secondsLeft--;
     if (secondsLeft > 0) {
-      timerText.textContent = `광고 종료까지 ${secondsLeft}초...`;
+      timerText.textContent = tr("adWait", { n: secondsLeft });
     } else {
       clearInterval(interval);
-      timerText.textContent = "광고를 닫을 수 있습니다.";
+      timerText.textContent = tr("adReady");
       closeBtn.disabled = false;
       closeBtn.classList.add("active");
     }
