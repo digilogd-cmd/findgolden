@@ -26,7 +26,7 @@ Features
 - Multiple Goldie poses across the stages
 - Local progress and best-time saving
 - Calm 8-bit background music and a cheerful bark sound
-- Korean and English instructions
+- Korean, English, Japanese, Simplified Chinese, and Spanish
 
 Find Goldie is designed for light, relaxing fun rather than extreme difficulty. Take your time and enjoy the moment you finally spot Goldie.
 
@@ -35,3 +35,11 @@ The app is free to download and contains ads.
 ## Keywords
 
 goldie,hidden object,dog,golden retriever,puzzle,casual,find game
+
+## Support URL
+
+https://artgourmet.cloud/privacy/findgolden
+
+## Marketing URL
+
+https://artgourmet.cloud/

@@ -62,7 +62,10 @@ jobs:
         run: |
           set -euo pipefail
           cp store-assets/app-icon-ios-1024.png ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
-          test "$(sips -g pixelWidth -g pixelHeight store-assets/app-icon-ios-1024.png | grep -c '1024')" -eq 2
+          ICON_WIDTH="$(sips -g pixelWidth store-assets/app-icon-ios-1024.png | awk '/pixelWidth/{print $2}')"
+          ICON_HEIGHT="$(sips -g pixelHeight store-assets/app-icon-ios-1024.png | awk '/pixelHeight/{print $2}')"
+          test "$ICON_WIDTH" = "1024"
+          test "$ICON_HEIGHT" = "1024"
 
       - name: Import Apple distribution certificate
         uses: apple-actions/import-codesign-certs@v7
